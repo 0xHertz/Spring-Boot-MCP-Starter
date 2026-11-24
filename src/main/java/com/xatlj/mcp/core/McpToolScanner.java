@@ -10,6 +10,7 @@ import org.springframework.core.BridgeMethodResolver;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.util.StringUtils;
 import java.lang.reflect.*;
 import java.util.*;
 
@@ -57,10 +58,20 @@ public class McpToolScanner implements ApplicationRunner {
                     // 2. 普通业务参数必须有 @McpParam
                     McpParam mp=p.getAnnotation(McpParam.class);
                     if(mp==null)throw new IllegalStateException("Every MCP method parameter requires @McpParam: "+targetMethod);
-                    String desc=swagger.parameterDescription(p,mp.description());
+                    String desc;
+                    if (StringUtils.hasText(mp.description())) {
+                        desc = mp.description();
+                    } else {
+                        desc = swagger.parameterDescription(p, "");
+                    }
                     params.add(new McpToolDefinition.ParameterDefinition(mp.name(),desc,mp.required(),p.getParameterizedType(),p.getType()));
                 }
-                String description=swagger.methodDescription(targetMethod,ann.description());
+                String description;
+                if (StringUtils.hasText(ann.description())) {
+                    description = ann.description();
+                } else {
+                    description = swagger.methodDescription(targetMethod, "");
+                }
                 registry.register(new McpToolDefinition(ann.name(),description,bean,invocable,params,
                         schemas.build(params),ann.readOnly(),ann.destructive()));
             }
