@@ -100,8 +100,8 @@ Agent
 ## Build and install
 
 ```bash
-mvn clean package # 生成 JAR	本地测试、手动分发
-mvn clean install # 生成 JAR 并安装到本机 Maven 仓库	本机其他项目引用
+mvn clean package # 生成 JAR	本地测试、手动分发, 默认构建springboot2.x， 构建其他springboot框架时添加-Psb3 / -Psb4参数
+mvn clean install # 生成 JAR 并安装到本机 Maven 仓库	本机其他项目引用，默认构建springboot2.x, 构建其他springboot框架时添加-Psb3 / -Psb4参数
 mvn deploy        # 发布到 Maven 私服	多个项目、团队共同使用
 ```
 
