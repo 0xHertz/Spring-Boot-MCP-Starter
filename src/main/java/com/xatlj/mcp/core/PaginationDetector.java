@@ -102,15 +102,22 @@ public class PaginationDetector {
                             if (found[0]) {
                                 return;
                             }
-                            // 1. 找到若依实际分页入口
-                            if (isRuoYiPaginationMethod(
-                                    calledOwner,
-                                    calledName)) {
-                                found[0] = true;
-                                return;
-                            }
-                            // 2. 遇到其他 startPage 包装方法，继续递归
+                            // 遇到 startPage 包装方法，递归
                             if ("startPage".equals(calledName)) {
+                                Type[] argumentTypes =
+                                        Type.getArgumentTypes(calledDescriptor);
+                                // 有参数的 startPage 不触发自动分页
+                                if (argumentTypes.length > 0) {
+                                    return;
+                                }
+                                // 1. 找到若依实际分页入口
+                                if (isRuoYiPaginationMethod(
+                                        calledOwner,
+                                        calledName)) {
+                                    found[0] = true;
+                                    return;
+                                }
+                                // 2. 无参startpage
                                 boolean result = analyzeMethod(
                                         classLoader,
                                         calledOwner,
