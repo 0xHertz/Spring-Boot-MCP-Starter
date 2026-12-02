@@ -21,6 +21,8 @@ public class McpToolScanner implements ApplicationRunner {
     private final JsonSchemaBuilder schemas;
     private final McpProperties properties;
     private final SwaggerDescriptionResolver swagger;
+    private final PaginationDetector paginationDetector =
+            new PaginationDetector();
 
     public McpToolScanner(ApplicationContext c,McpToolRegistry r,JsonSchemaBuilder s,McpProperties p,SwaggerDescriptionResolver sw){
         context=c;registry=r;schemas=s;properties=p;swagger=sw;
@@ -72,8 +74,34 @@ public class McpToolScanner implements ApplicationRunner {
                 } else {
                     description = swagger.methodDescription(targetMethod, "");
                 }
-                registry.register(new McpToolDefinition(ann.name(),description,bean,invocable,params,
-                        schemas.build(params),ann.readOnly(),ann.destructive()));
+                // 自动识别若依 startPage()
+                boolean paginationEnabled =
+                        paginationDetector.hasRuoYiStartPage(targetMethod);
+                if (paginationEnabled) {
+                    for (McpToolDefinition.ParameterDefinition p : params) {
+                        if ("pageNum".equals(p.getName())
+                                || "pageSize".equals(p.getName())) {
+                            throw new IllegalStateException(
+                                    "Pagination parameter name conflicts with business parameter: "
+                                            + p.getName()
+                                            + ", method: " + targetMethod);
+                        }
+                    }
+                }
+                // 生成包含分页参数的 Schema
+                Map<String, Object> inputSchema =
+                        schemas.build(params, paginationEnabled);
+                registry.register(new McpToolDefinition(
+                        ann.name(),
+                        description,
+                        bean,
+                        invocable,
+                        params,
+                        inputSchema,
+                        ann.readOnly(),
+                        ann.destructive(),
+                        paginationEnabled
+                ));
             }
         }
     }

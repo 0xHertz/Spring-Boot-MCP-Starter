@@ -31,4 +31,9 @@ public class McpAutoConfiguration {
     }
     @Bean public McpEndpoint mcpEndpoint(ObjectMapper m,McpToolRegistry r,McpToolExecutor e,
                                          McpProperties p,McpAuditLogger a){return new McpEndpoint(m,r,e,p,a);}
+    @Bean
+    @ConditionalOnMissingBean(ObjectMapper.class)
+    public ObjectMapper mcpFallbackObjectMapper() {
+        return new ObjectMapper();
+    }
 }

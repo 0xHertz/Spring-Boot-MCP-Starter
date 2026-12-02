@@ -2,7 +2,8 @@ package com.xatlj.mcp.core;
 
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.type.TypeFactory;
-
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
@@ -22,7 +23,40 @@ public class McpToolExecutor {
 
     public Object execute(McpToolDefinition tool, Map<String,Object> args, HttpServletRequest request, HttpServletResponse response) throws Exception {
         if(args==null)args=Collections.emptyMap();
-        Set<String> known=new HashSet<String>();
+        // 复制参数，避免修改 Endpoint 传入的原始 Map
+        Map<String, Object> actualArgs =
+                new HashMap<String, Object>(args);
+        HttpServletRequest actualRequest = request;
+        // 自动分页参数
+        if (tool.isPaginationEnabled()) {
+            Integer pageNum = getIntegerArgument(
+                    actualArgs.remove("pageNum"),
+                    "pageNum"
+            );
+            Integer pageSize = getIntegerArgument(
+                    actualArgs.remove("pageSize"),
+                    "pageSize"
+            );
+            if (pageNum != null && pageNum < 1) {
+                throw new McpValidationException(
+                        "pageNum must be greater than or equal to 1");
+            }
+            if (pageSize != null && pageSize < 1) {
+                throw new McpValidationException(
+                        "pageSize must be greater than or equal to 1");
+            }
+            // 限制单次查询最大页大小，避免 Agent 请求过大数据量
+            if (pageSize != null && pageSize > 500) {
+                throw new McpValidationException(
+                        "pageSize must not exceed 500");
+            }
+            actualRequest = new PaginationRequestWrapper(
+                    request,
+                    pageNum,
+                    pageSize
+            );
+        }
+        Set<String> known = new HashSet<String>();
         Object[] values = new Object[tool.getMethod().getParameterCount()];
         // 两个独立索引
         int businessIndex = 0;
@@ -37,7 +71,7 @@ public class McpToolExecutor {
                             "Unsupported ServletRequest parameter type: "
                                     + parameterType.getName());
                 }
-                values[methodIndex] = request;
+                values[methodIndex] = actualRequest;
                 continue;
             }
             // 2. Servlet Response
@@ -52,7 +86,7 @@ public class McpToolExecutor {
             }
             // 3. HttpSession
             if (HttpSession.class.isAssignableFrom(parameterType)) {
-                HttpSession session = request.getSession(false);
+                HttpSession session = actualRequest.getSession(false);
 
                 if (session != null && !parameterType.isInstance(session)) {
                     throw new IllegalArgumentException(
@@ -71,9 +105,9 @@ public class McpToolExecutor {
 
             McpToolDefinition.ParameterDefinition p=tool.getParameters().get(businessIndex);
             known.add(p.getName());
-            Object raw=args.get(p.getName());
+            Object raw=actualArgs.get(p.getName());
             if(raw==null&&p.isRequired())throw new McpValidationException("Missing required argument: "+p.getName());
-            JavaType jt=TypeFactory.defaultInstance().constructType(p.getGenericType());
+            JavaType jt=mapper.getTypeFactory().constructType(p.getGenericType());
             values[methodIndex]=raw==null?null:mapper.convertValue(raw,jt);
             businessIndex++;
         }
@@ -82,7 +116,7 @@ public class McpToolExecutor {
             throw new IllegalStateException(
                     "MCP parameter definition count mismatch: " + tool.getMethod());
         }
-        for(String key:args.keySet())if(!known.contains(key))throw new McpValidationException("Unknown argument: "+key);
+        for(String key:actualArgs.keySet())if(!known.contains(key))throw new McpValidationException("Unknown argument: "+key);
 
         if (validator != null) {
             ExecutableValidator ev = validator.forExecutables();
@@ -138,13 +172,49 @@ public class McpToolExecutor {
             }
         }
 
+        org.springframework.web.context.request.RequestAttributes previousAttributes =
+                RequestContextHolder.getRequestAttributes();
+        ServletRequestAttributes currentAttributes =
+                new ServletRequestAttributes(
+                        actualRequest,
+                        response
+                );
         try {
-            // Invoke the Spring proxy, not the unwrapped target, so method-security/AOP advice can run.
-            return tool.getMethod().invoke(tool.getBean(),values);
-        } catch(InvocationTargetException e) {
-            Throwable t=e.getTargetException();
-            if(t instanceof Exception)throw (Exception)t;
+            // 让若依 ServletUtils 等工具能够获取当前 MCP 请求
+            RequestContextHolder.setRequestAttributes(currentAttributes);
+            return tool.getMethod().invoke(
+                    tool.getBean(),
+                    values
+            );
+        } catch (InvocationTargetException e) {
+            Throwable t = e.getTargetException();
+            if (t instanceof Exception) {
+                throw (Exception) t;
+            }
             throw new RuntimeException(t);
+        } finally {
+            // 清理请求上下文，避免线程复用污染
+            currentAttributes.requestCompleted();
+            if (previousAttributes != null) {
+                RequestContextHolder.setRequestAttributes(
+                        previousAttributes
+                );
+            } else {
+                RequestContextHolder.resetRequestAttributes();
+            }
+        }
+    }
+    private Integer getIntegerArgument(Object value, String name) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            java.math.BigDecimal number =
+                    new java.math.BigDecimal(String.valueOf(value));
+            return number.intValueExact();
+        } catch (Exception e) {
+            throw new McpValidationException(
+                    name + " must be an integer");
         }
     }
     private String join(List<String> s){StringBuilder b=new StringBuilder();for(String x:s){if(b.length()>0)b.append("; ");b.append(x);}return b.toString();}

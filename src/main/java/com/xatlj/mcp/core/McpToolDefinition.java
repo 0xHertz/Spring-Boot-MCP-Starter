@@ -21,17 +21,23 @@ public class McpToolDefinition {
     private final List<ParameterDefinition> parameters;
     private final Map<String,Object> inputSchema;
     private final boolean readOnly, destructive;
+    private final boolean paginationEnabled;
 
     public McpToolDefinition(String name,String description,Object bean,Method method,
-            List<ParameterDefinition> parameters,Map<String,Object> inputSchema,boolean readOnly,boolean destructive) {
+            List<ParameterDefinition> parameters,Map<String,Object> inputSchema,
+                             boolean readOnly,boolean destructive, boolean paginationEnabled) {
         this.name=name;this.description=description;this.bean=bean;this.method=method;
-        this.parameters=parameters;this.inputSchema=inputSchema;this.readOnly=readOnly;this.destructive=destructive;
+        this.parameters=parameters;this.inputSchema=inputSchema;this.readOnly=readOnly;
+        this.destructive=destructive;this.paginationEnabled = paginationEnabled;;
     }
     public String getName(){return name;} public String getDescription(){return description;}
     public Object getBean(){return bean;} public Method getMethod(){return method;}
     public List<ParameterDefinition> getParameters(){return parameters;}
     public Map<String,Object> getInputSchema(){return inputSchema;}
     public boolean isReadOnly(){return readOnly;} public boolean isDestructive(){return destructive;}
+    public boolean isPaginationEnabled() {
+        return paginationEnabled;
+    }
 
     public static class ParameterDefinition {
         private final String name,description;
