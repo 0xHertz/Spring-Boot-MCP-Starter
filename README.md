@@ -1,6 +1,6 @@
-# Spring Boot MCP Starter 2.0.0 — JDK 8
+# Spring Boot MCP Starter
 
-JDK 8 / Spring Boot 2.7.x starter. It exposes annotated Spring MVC controller methods as MCP tools.
+It exposes annotated Spring MVC controller methods as MCP tools.
 
 
 
@@ -81,6 +81,13 @@ DeviceService.query()
   v
 Agent
 ```
+## Support
+
+* SpringBoot 2.x
+* SpringBoot 3.x
+* SpringBoot 4.x
+* SpringCloud
+
 ## Fealture
 
 | MCP methods | usage | 2.0 |
@@ -105,11 +112,58 @@ mvn clean install # 生成 JAR 并安装到本机 Maven 仓库	本机其他项�
 mvn deploy        # 发布到 Maven 私服	多个项目、团队共同使用
 ```
 
-
-
 ## Usage
 
+### Install
+
+install from local file
+
+```shell
+mvn install:install-file -Dfile="path to jar" -DgroupId="com.xatlj" -DartifactId="spring-boot-mcp-starter" -Dversion
+="2.0.1" -Dpackaging="jar"
+```
+
 ### Add dependency
+
+install from Nexus
+
+#### SpringBoot
+
+springboot 2.x
+
+```xml
+<dependency>
+  <groupId>com.xatlj</groupId>
+  <artifactId>spring-boot-mcp-starter</artifactId>
+  <version>2.0.1</version>
+</dependency>
+```
+
+springboot 3.x
+
+```xml
+<dependency>
+  <groupId>com.xatlj</groupId>
+  <artifactId>spring-boot-mcp-starter</artifactId>
+  <version>2.0.1</version>
+  <classifier>sb3</classifier>
+</dependency>
+```
+
+springboot 4.x
+
+```xml
+<dependency>
+  <groupId>com.xatlj</groupId>
+  <artifactId>spring-boot-mcp-starter</artifactId>
+  <version>2.0.1</version>
+  <classifier>sb4</classifier>
+</dependency>
+```
+
+#### SpringCloud
+
+##### project pom file
 
 ```xml
 <dependency>
@@ -119,7 +173,13 @@ mvn deploy        # 发布到 Maven 私服	多个项目、团队共同使用
 </dependency>
 ```
 
+##### modules pom file
+
+keep same with springboot projects.
+
 ### Configuration
+
+#### SpringBoot
 
 ```yaml
 mcp:
@@ -140,6 +200,70 @@ mcp:
     max-request-bytes: 1048576
     sse-enabled: true
     expose-error-details: false # 是否向 Agent 暴露异常详情
+```
+
+#### SpringCloud
+
+##### gateway profile
+
+user request for `/system/mcp`, it will be route to `/mcp`
+
+```yaml
+routes:
+  -id: xxxxxx
+  uri: xxxxxx
+  predicates:
+    - Path=/system/mcp
+  filters:
+    - StripPrefix=1
+```
+
+or
+
+user request for `/mcp/system`, it will be route to `/mcp`
+
+```yaml
+routes:
+  -id: xxxxxx
+  uri: xxxxxx
+  predicates:
+    - Path=/mcp/system
+  filters:
+    - SetPath=/mcp
+```
+
+##### modules profile
+
+keep same with springoot.
+
+### Response Config
+
+If there is a java class implements `ResponseBodyAdvice` in your project, you should make `/mcp` except from global response advice.
+
+```java
+@RestControllerAdvice
+public class GlobalResponseAdvice implements ResponseBodyAdvice<Object> {
+    @Override
+    public Object beforeBodyWrite(){}
+}
+```
+
+old code may be like:
+
+```java
+@Override
+public Object beforeBodyWrite(Object body, @NotNull MethodParameter returnType, @NotNull MediaType selectedContentType, @NotNull Class<? extends HttpMessageConverter<?>> selectedConverterType, @NotNull ServerHttpRequest request, @NotNull ServerHttpResponse response) {
+        // 排除api文档的接口，这个接口不需要统一
+        String[] excludePath = {"/v3/api-docs","/api/v1","/index/hook","/api/ftp/stream"};
+```
+
+change to:
+
+```java
+@Override
+public Object beforeBodyWrite(Object body, @NotNull MethodParameter returnType, @NotNull MediaType selectedContentType, @NotNull Class<? extends HttpMessageConverter<?>> selectedConverterType, @NotNull ServerHttpRequest request, @NotNull ServerHttpResponse response) {
+        // 排除api文档的接口，这个接口不需要统一
+        String[] excludePath = {"/v3/api-docs","/api/v1","/index/hook","/api/ftp/stream","/mcp"};
 ```
 
 ### Example
